@@ -72,7 +72,7 @@ GROW_SPEED = 0.15             # 放大动画速度
 CURSOR_MIN_SIZE = 32         # 初始大小
 CURSOR_MAX_SIZE = 100        # 放大后尺寸
 OVERLAY_SIZE = 120           # 窗口大小
-AUTO_EXIT_MINUTES = 30       # 空闲自动退出（分钟）
+AUTO_EXIT_MINUTES = 0        # 空闲自动退出（分钟），0=禁用
 
 BMP_HEADER = struct.pack('IiiHHIIiiII', 40, OVERLAY_SIZE, -OVERLAY_SIZE, 1, 32, 0, 0, 0, 0, 0, 0)
 
@@ -390,7 +390,7 @@ class CursorHighlight:
     def run(self):
         show_notification(
             "Cursor Highlight Running",
-            f"Shake mouse to highlight | Auto-exit after {AUTO_EXIT_MINUTES}min | Ctrl+Alt+Q to quit"
+            f"Shake mouse to highlight | Ctrl+Alt+Q to quit"
         )
         threading.Thread(target=self._tracking_loop, daemon=True).start()
         win32gui.PumpMessages()
