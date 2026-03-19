@@ -3,7 +3,7 @@ macOS-style Shake-to-Find Cursor for Windows 10
 鼠标来回晃动时显示放大箭头光标，停下后缩小淡出
 
 双击运行 | 托盘右键退出 | Ctrl+Alt+Q 退出
-30 分钟无触发自动退出（防遗忘）
+自动退出默认禁用（AUTO_EXIT_MINUTES=0）
 """
 
 import win32api
@@ -60,6 +60,9 @@ class SIZE(ctypes.Structure):
 class BLENDFUNCTION(ctypes.Structure):
     _fields_ = [("Op", ctypes.c_byte), ("Flags", ctypes.c_byte),
                 ("Alpha", ctypes.c_byte), ("Format", ctypes.c_byte)]
+
+class PointF(ctypes.Structure):
+    _fields_ = [("X", REAL), ("Y", REAL)]
 
 # ── Config ───────────────────────────────────────────────────
 
@@ -133,6 +136,10 @@ class CursorHighlight:
     TRAY_ID = 1
     HOTKEY_ID = 1
 
+    WM_WTSSESSION_CHANGE = 0x02B1
+    WTS_SESSION_LOCK = 0x7
+    WTS_SESSION_UNLOCK = 0x8
+
     def __init__(self):
         self.last_trigger = time.time()
         self.running = True
@@ -141,6 +148,7 @@ class CursorHighlight:
         self.cursor_size = CURSOR_MIN_SIZE
         self.target_size = CURSOR_MIN_SIZE
         self.cursor_hidden = False
+        self.session_locked = False
 
         # 覆盖窗口
         wc = win32gui.WNDCLASS()
@@ -163,6 +171,7 @@ class CursorHighlight:
             self.WM_TRAY: self._on_tray,
             0x0312: self._on_hotkey,
             win32con.WM_COMMAND: self._on_command,
+            self.WM_WTSSESSION_CHANGE: self._on_session_change,
             win32con.WM_DESTROY: lambda h, m, w, l: (win32gui.PostQuitMessage(0), 0)[-1],
         }
         wc2.hInstance = wc.hInstance
@@ -170,6 +179,11 @@ class CursorHighlight:
 
         self.tray_hwnd = win32gui.CreateWindowEx(
             0, atom2, "", 0, 0, 0, 0, 0, 0, 0, wc.hInstance, None
+        )
+
+        # 监听锁屏/解锁事件
+        ctypes.windll.wtsapi32.WTSRegisterSessionNotification(
+            self.tray_hwnd, 0  # NOTIFY_FOR_THIS_SESSION
         )
 
         ctypes.windll.user32.RegisterHotKey(
@@ -198,6 +212,13 @@ class CursorHighlight:
             self._quit()
         return 0
 
+    def _on_session_change(self, hwnd, msg, wp, lp):
+        if wp == self.WTS_SESSION_LOCK:
+            self.session_locked = True
+        elif wp == self.WTS_SESSION_UNLOCK:
+            self.session_locked = False
+        return 0
+
     def _on_hotkey(self, hwnd, msg, wp, lp):
         if wp == self.HOTKEY_ID:
             self._quit()
@@ -213,6 +234,10 @@ class CursorHighlight:
             win32gui.Shell_NotifyIcon(win32gui.NIM_DELETE, nid)
         except Exception:
             pass
+        try:
+            ctypes.windll.wtsapi32.WTSUnRegisterSessionNotification(self.tray_hwnd)
+        except Exception:
+            pass
         ctypes.windll.user32.UnregisterHotKey(self.tray_hwnd, self.HOTKEY_ID)
         win32gui.DestroyWindow(self.tray_hwnd)
 
@@ -225,7 +250,7 @@ class CursorHighlight:
                 self.cursor_hidden = False
             return
 
-        # alpha > 0.5 时隐藏系统光标，< 0.3 时恢复（有滞后避免闪烁）
+        # alpha > 0.5 时隐藏系统光标，< 0.05 时恢复（有滞后避免闪烁）
         if self.alpha > 0.5 and not self.cursor_hidden:
             hide_system_cursor()
             self.cursor_hidden = True
@@ -261,9 +286,6 @@ class CursorHighlight:
         # SVG path: M12,4 L12,100 L36,76 L56,116 L72,108 L52,68 L84,68 Z
         # viewBox 128x128
         raw = [(12,4),(12,100),(36,76),(52,108),(66,100),(50,68),(84,68)]
-
-        class PointF(ctypes.Structure):
-            _fields_ = [("X", REAL), ("Y", REAL)]
 
         n = len(raw)
         pts = (PointF * n)()
@@ -314,10 +336,32 @@ class CursorHighlight:
         seg_dx = 0
         seg_dy = 0
         seg_start = time.perf_counter()
-
         while self.running:
             time.sleep(SAMPLE_INTERVAL)
-            cx, cy = win32api.GetCursorPos()
+
+            # 锁屏时完全不处理，防止隐藏光标却画不出覆盖层
+            if self.session_locked:
+                if self.cursor_hidden:
+                    try:
+                        restore_system_cursor()
+                    except Exception:
+                        pass
+                    self.cursor_hidden = False
+                self.alpha = 0.0
+                self.target_alpha = 0.0
+                self.cursor_size = CURSOR_MIN_SIZE
+                self.target_size = CURSOR_MIN_SIZE
+                if hasattr(self, '_prev_pos'):
+                    del self._prev_pos
+                segments.clear()
+                time.sleep(1)
+                continue
+
+            try:
+                cx, cy = win32api.GetCursorPos()
+            except Exception:
+                time.sleep(1)
+                continue
 
             if not hasattr(self, '_prev_pos'):
                 self._prev_pos = (cx, cy)
@@ -390,7 +434,7 @@ class CursorHighlight:
     def run(self):
         show_notification(
             "Cursor Highlight Running",
-            f"Shake mouse to highlight | Ctrl+Alt+Q to quit"
+            "Shake mouse to highlight | Ctrl+Alt+Q to quit"
         )
         threading.Thread(target=self._tracking_loop, daemon=True).start()
         win32gui.PumpMessages()

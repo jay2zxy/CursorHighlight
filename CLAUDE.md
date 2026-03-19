@@ -46,6 +46,12 @@ Windows 10 小工具，模拟 macOS 的"晃动鼠标放大光标"功能。来回
 - `FADE_OUT_SPEED = 0.1` — 淡出慢，渐隐效果
 - `HOLD_TIME = 1.0` — 显示 1 秒后开始消失
 
+### 锁屏感知
+- `WTSRegisterSessionNotification` 监听 `WM_WTSSESSION_CHANGE` 事件
+- 锁屏时 `session_locked = True`，追踪线程完全停工（不检测、不绘制、不隐藏光标）
+- 解锁时自动恢复正常工作
+- 防止锁屏时隐藏系统光标却画不出覆盖层导致光标消失
+
 ### 安全机制
 - `atexit.register(restore_system_cursor)` — 任何退出方式都恢复光标
 - Mutex 防重复运行
@@ -71,6 +77,7 @@ Windows 10 小工具，模拟 macOS 的"晃动鼠标放大光标"功能。来回
 - `cursor_size` 是 float 动画值，传给 Win32 API 前必须转 int
 - 放大系统光标（DrawIconEx 缩放）会严重锯齿，最终改用 GDI+ 矢量绘制
 - 隐藏系统光标后恢复阈值不能太高，否则淡出过程中光标消失时间过长
+- 锁屏时 `GetCursorPos`/`OpenInputDesktop` 行为不稳定，不能靠返回值猜锁屏状态，必须用 `WTSRegisterSessionNotification` 事件通知
 
 ## 构建
 ```bash
