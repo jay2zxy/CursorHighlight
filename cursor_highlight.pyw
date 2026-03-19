@@ -338,8 +338,8 @@ class CursorHighlight:
                 seg_dy = 0
                 seg_start = now
 
-            # 只保留最近 1 秒的段
-            cutoff = time.time() - 1.0
+            # 只保留最近 0.5 秒的段
+            cutoff = time.time() - 0.5
             segments = [s for s in segments if s[0] > cutoff]
 
             # 统计方向反转次数（相邻段的主方向相反）
