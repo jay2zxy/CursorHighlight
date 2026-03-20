@@ -262,10 +262,12 @@ class CursorHighlight:
         s = int(self.cursor_size)  # 当前动画尺寸（转int）
         pad = (size - s) // 2
 
-        # 窗口左上角对齐到鼠标尖端
+        # 窗口定位：箭头尖端 (12,4) 对齐到鼠标位置
+        tip_x = int(pad + 12 / 128.0 * s)
+        tip_y = int(pad + 4 / 128.0 * s)
         win32gui.SetWindowPos(
             self.hwnd, win32con.HWND_TOPMOST,
-            cx - pad, cy - pad, size, size,
+            cx - tip_x, cy - tip_y, size, size,
             win32con.SWP_NOACTIVATE | win32con.SWP_SHOWWINDOW
         )
 
@@ -283,9 +285,8 @@ class CursorHighlight:
 
         a = int(self.alpha * 255)
 
-        # SVG path: M12,4 L12,100 L36,76 L56,116 L72,108 L52,68 L84,68 Z
         # viewBox 128x128
-        raw = [(12,4),(12,100),(36,76),(52,108),(66,100),(50,68),(84,68)]
+        raw = [(12,4),(12,90),(32,72),(46,100),(64,94),(50,68),(80,66)]
 
         n = len(raw)
         pts = (PointF * n)()
@@ -309,7 +310,7 @@ class CursorHighlight:
         gdiplus.GdipDeleteGraphics(g)
 
         # 更新窗口
-        pt_dst = POINT(cx - pad, cy - pad)
+        pt_dst = POINT(cx - tip_x, cy - tip_y)
         pt_src = POINT(0, 0)
         sz = SIZE(size, size)
         blend = BLENDFUNCTION(0, 0, 255, 1)
